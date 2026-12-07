@@ -173,7 +173,8 @@ El archivo **no se incluye en el repositorio**. Vive en la ruta de red:
 | `RedOpeRespCliente` | DECIMAL(18,2) | `[Measures].[RED OPE Responsabilidad Cliente]` |
 | `RedOpeGuiasCumpliendoDepurada` | DECIMAL(18,2) | `[Measures].[RED OPE Guias Cumpliendo Depurada]` |
 | `RedOpeGuiasCumpliendoAcida` | DECIMAL(18,2) | `[Measures].[RED OPE Guias Cumpliendo Acida]` |
-| `RedOpeRespExterna` | DECIMAL(18,2) | `[Measures].[RED OPE Responsabilidad Externa]` |
+| `TiempoEjecutadoHrs` | DECIMAL(18,4) | `[Measures].[Tiempo Ejecutado Hrs_V2]` |
+| `CantGuiasTPromRed` | DECIMAL(18,2) | `[Measures].[Cant Guias TProm RED_V2]` |
 | `FechaCarga` | DATETIME | `GETDATE()` |
 
 La tabla se **crea automáticamente** si no existe y se **trunca** al inicio de cada ejecución.
@@ -214,21 +215,21 @@ dotnet publish -c Release -o .\publish
 
 ### Ejemplos de llamada
 
-```bash
+```powershell
 # Rango explícito (desde ETL/SSIS)
-AppConsumoCubos_GETPV2.exe f_ini 20260501 f_fin 20260508
+.\AppConsumoCubos_GETPV2.exe f_ini 20260501 f_fin 20260508
 
 # Solo fecha inicio → hasta hoy
-AppConsumoCubos_GETPV2.exe f_ini 20260501
+.\AppConsumoCubos_GETPV2.exe f_ini 20260501
 
 # Solo fecha fin → desde hoy-3días hasta esa fecha
-AppConsumoCubos_GETPV2.exe f_fin 20260508
+.\AppConsumoCubos_GETPV2.exe f_fin 20260508
 
 # Días hacia atrás desde hoy
-AppConsumoCubos_GETPV2.exe dias 7
+.\AppConsumoCubos_GETPV2.exe dias 7
 
 # Sin args → hoy - 3 días hasta hoy
-AppConsumoCubos_GETPV2.exe
+.\AppConsumoCubos_GETPV2.exe
 ```
 
 ---

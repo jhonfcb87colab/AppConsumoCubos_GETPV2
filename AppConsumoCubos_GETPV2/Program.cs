@@ -113,7 +113,9 @@ SELECT
         [Measures].[RED OPE Responsabilidad Servientrega],
         [Measures].[RED OPE Responsabilidad Cliente],
         [Measures].[RED OPE Guias Cumpliendo Depurada],
-        [Measures].[RED OPE Guias Cumpliendo Acida]
+        [Measures].[RED OPE Guias Cumpliendo Acida],
+        [Measures].[Tiempo Ejecutado Hrs_V2],
+        [Measures].[Cant Guias TProm RED_V2]
     } ON COLUMNS,
 NON EMPTY
     {(
@@ -160,6 +162,8 @@ static int InsertRows(SqlConnection conn, System.Data.DataTable source, int anio
     const string ColRespCli        = "[Measures].[RED OPE Responsabilidad Cliente]";
     const string ColGuiasDep       = "[Measures].[RED OPE Guias Cumpliendo Depurada]";
     const string ColGuiasAcida     = "[Measures].[RED OPE Guias Cumpliendo Acida]";
+    const string ColTiempoEjec     = "[Measures].[Tiempo Ejecutado Hrs_V2]";
+    const string ColCantGuias      = "[Measures].[Cant Guias TProm RED_V2]";
 
     // Helper: devuelve el valor de la columna si existe, DBNull si no está en el resultado
     object Dim(System.Data.DataRow row, string col) =>
@@ -183,6 +187,8 @@ static int InsertRows(SqlConnection conn, System.Data.DataTable source, int anio
     dt.Columns.Add("RedOpeRespCliente",             typeof(decimal));
     dt.Columns.Add("RedOpeGuiasCumpliendoDepurada", typeof(decimal));
     dt.Columns.Add("RedOpeGuiasCumpliendoAcida",    typeof(decimal));
+    dt.Columns.Add("TiempoEjecutadoHrs",            typeof(decimal));
+    dt.Columns.Add("CantGuiasTPromRed",             typeof(decimal));
     dt.Columns.Add("FechaCarga",                   typeof(DateTime));
 
     foreach (System.Data.DataRow row in source.Rows)
@@ -200,6 +206,8 @@ static int InsertRows(SqlConnection conn, System.Data.DataTable source, int anio
             Med(row, ColRespCli),
             Med(row, ColGuiasDep),
             Med(row, ColGuiasAcida),
+            Med(row, ColTiempoEjec),
+            Med(row, ColCantGuias),
             fechaCarga
         );
     }
@@ -272,6 +280,8 @@ static void EnsureTargetTable(SqlConnection conn)
                 RedOpeRespCliente               DECIMAL(18,2) NULL,
                 RedOpeGuiasCumpliendoDepurada   DECIMAL(18,2) NULL,
                 RedOpeGuiasCumpliendoAcida      DECIMAL(18,2) NULL,
+                TiempoEjecutadoHrs              DECIMAL(18,4) NULL,
+                CantGuiasTPromRed               DECIMAL(18,2) NULL,
                 FechaCarga                      DATETIME      NOT NULL DEFAULT GETDATE()
             );
         END

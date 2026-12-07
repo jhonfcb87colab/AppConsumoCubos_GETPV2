@@ -1,11 +1,12 @@
- SELECT 
-    NON EMPTY { 
-        [Measures].[RED OPE Responsabilidad Servientrega], 
-        [Measures].[RED OPE Responsabilidad Cliente], 
-        [Measures].[RED OPE Guias Cumpliendo Depurada], 
-        [Measures].[RED OPE Guias Cumpliendo Acida], 
-        [Measures].[RED OPE Responsabilidad Externa] 
-        } 
+ SELECT
+    NON EMPTY {
+        [Measures].[RED OPE Responsabilidad Servientrega],
+        [Measures].[RED OPE Responsabilidad Cliente],
+        [Measures].[RED OPE Guias Cumpliendo Depurada],
+        [Measures].[RED OPE Guias Cumpliendo Acida],
+        [Measures].[Tiempo Ejecutado Hrs_V2],
+        [Measures].[Cant Guias TProm RED_V2]
+        }
             ON COLUMNS, NON EMPTY { (
                     [TIEMPO].[Año].[Año].ALLMEMBERS * 
                     [TIEMPO].[MesDelAño].[MesDelAño].ALLMEMBERS * 
