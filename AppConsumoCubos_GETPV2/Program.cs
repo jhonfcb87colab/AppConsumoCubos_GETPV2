@@ -63,11 +63,12 @@ try
 
         string mdx = BuildMdx(anio, mes, dia, OlapCube);
 
-        using var cmd    = new AdomdCommand(mdx, olapConn);
-        using var reader = cmd.ExecuteReader();
-        int filas = InsertRows(sqlConn, reader, anio, mes, dia);
+        using var cmd = new AdomdCommand(mdx, olapConn);
+        var source    = new System.Data.DataTable();
+        new AdomdDataAdapter(cmd).Fill(source);
+        int filas = InsertRows(sqlConn, source, anio, mes, dia);
 
-        if (filas < 0)
+        if (filas == 0)
             Console.WriteLine("Sin datos para esta fecha (cubo vacío).");
         else
         {
@@ -112,8 +113,7 @@ SELECT
         [Measures].[RED OPE Responsabilidad Servientrega],
         [Measures].[RED OPE Responsabilidad Cliente],
         [Measures].[RED OPE Guias Cumpliendo Depurada],
-        [Measures].[RED OPE Guias Cumpliendo Acida],
-        [Measures].[RED OPE Responsabilidad Externa]
+        [Measures].[RED OPE Guias Cumpliendo Acida]
     } ON COLUMNS,
 NON EMPTY
     {(
@@ -142,74 +142,68 @@ CELL PROPERTIES VALUE
 """;
 
 // ─── Inserción en SQL Server via SqlBulkCopy ─────────────────────────────────
-static int InsertRows(SqlConnection conn, AdomdDataReader reader, int anio, int mes, int dia)
+// Recibe un DataTable ya cargado por AdomdDataAdapter.Fill().
+// Accede a columnas por nombre → robusto ante variaciones de FieldCount por NON EMPTY.
+static int InsertRows(SqlConnection conn, System.Data.DataTable source, int anio, int mes, int dia)
 {
-    // Sin datos para este día: el cubo no retorna esquema cuando NON EMPTY elimina todo
-    if (reader.FieldCount == 0) return -1;
+    if (source.Rows.Count == 0) return 0;
 
-    // Índices de las medidas en el reader (se resuelven una sola vez)
-    int ordRespServientrega      = reader.GetOrdinal("[Measures].[RED OPE Responsabilidad Servientrega]");
-    int ordRespCliente           = reader.GetOrdinal("[Measures].[RED OPE Responsabilidad Cliente]");
-    int ordGuiasCumpliendoDep    = reader.GetOrdinal("[Measures].[RED OPE Guias Cumpliendo Depurada]");
-    int ordGuiasCumpliendoAcida  = reader.GetOrdinal("[Measures].[RED OPE Guias Cumpliendo Acida]");
-    int ordRespExterna           = reader.GetOrdinal("[Measures].[RED OPE Responsabilidad Externa]");
+    // Nombres exactos confirmados por AdomdDataAdapter.Fill()
+    const string ColModoPago       = "[MOXP MODO PAGO].[MODO PADO].[MODO PADO].[MEMBER_CAPTION]";
+    const string ColNombreConcepto = "[DIM_GEOGRAFIA_CONCEPTO].[Nombre Concepto].[Nombre Concepto].[MEMBER_CAPTION]";
+    const string ColCPLDestino     = "[DIM_GEOGRAFIA_DESTINO].[Dim_Geografia_Destino].[NOMBRE CPL].[MEMBER_CAPTION]";
+    const string ColCiudadDestino  = "[DIM_GEOGRAFIA_DESTINO].[Dim_Geografia_Destino].[Nombre Ciudad].[MEMBER_CAPTION]";
+    const string ColCPLOrigen      = "[DIM_GEOGRAFIA_ORIGEN].[Dim_Geografia_Origen].[NOMBRE CPL].[MEMBER_CAPTION]";
+    const string ColCiudadOrigen   = "[DIM_GEOGRAFIA_ORIGEN].[Dim_Geografia_Origen].[Nombre Ciudad].[MEMBER_CAPTION]";
+    const string ColResponsable    = "[RESPONSABLE].[RESPONSABLE].[RESPONSABLE].[MEMBER_CAPTION]";
+    const string ColRespServ       = "[Measures].[RED OPE Responsabilidad Servientrega]";
+    const string ColRespCli        = "[Measures].[RED OPE Responsabilidad Cliente]";
+    const string ColGuiasDep       = "[Measures].[RED OPE Guias Cumpliendo Depurada]";
+    const string ColGuiasAcida     = "[Measures].[RED OPE Guias Cumpliendo Acida]";
+
+    // Helper: devuelve el valor de la columna si existe, DBNull si no está en el resultado
+    object Dim(System.Data.DataRow row, string col) =>
+        source.Columns.Contains(col) ? NullSafe(row[col]) : DBNull.Value;
+    object Med(System.Data.DataRow row, string col) =>
+        source.Columns.Contains(col) ? SafeDecimal(row[col]) : DBNull.Value;
 
     var fechaCarga = DateTime.Now;
-
-    // Cargar todas las filas del cubo en un DataTable en memoria
-    // Dimensiones ROWS (índices en el reader):
-    //   0: [TIEMPO].[Año]            → inyectado como anio
-    //   1: [TIEMPO].[MesDelAño]      → ignorado
-    //   2: [TIEMPO].[MONTH OF YEAR]  → ignorado
-    //   3: [TIEMPO].[Dia]            → inyectado como dia
-    //   4: [MOXP MODO PAGO].[MODO PADO]
-    //   5: [DIM_GEOGRAFIA_CONCEPTO].[Nombre Concepto]
-    //   6: [DIM_GEOGRAFIA_DESTINO].[Nombre Ciudad]
-    //   7: [DIM_GEOGRAFIA_ORIGEN].[Nombre Ciudad]
-    //   8: [RESPONSABLE].[RESPONSABLE]
     var dt = new System.Data.DataTable();
-    dt.Columns.Add("Anio",                          typeof(int));
-    dt.Columns.Add("Mes",                           typeof(int));
-    dt.Columns.Add("Dia",                           typeof(int));
-    dt.Columns.Add("ModoPago",                      typeof(string));
-    dt.Columns.Add("NombreConcepto",                typeof(string));
-    dt.Columns.Add("CiudadDestino",                 typeof(string));
-    dt.Columns.Add("CiudadOrigen",                  typeof(string));
-    dt.Columns.Add("Responsable",                   typeof(string));
-    dt.Columns.Add("RedOpeRespServientrega",         typeof(decimal));
-    dt.Columns.Add("RedOpeRespCliente",              typeof(decimal));
-    dt.Columns.Add("RedOpeGuiasCumpliendoDepurada",  typeof(decimal));
-    dt.Columns.Add("RedOpeGuiasCumpliendoAcida",     typeof(decimal));
-    dt.Columns.Add("RedOpeRespExterna",              typeof(decimal));
-    dt.Columns.Add("FechaCarga",                    typeof(DateTime));
+    dt.Columns.Add("Anio",                         typeof(int));
+    dt.Columns.Add("Mes",                          typeof(int));
+    dt.Columns.Add("Dia",                          typeof(int));
+    dt.Columns.Add("ModoPago",                     typeof(string));
+    dt.Columns.Add("NombreConcepto",               typeof(string));
+    dt.Columns.Add("CPLDestino",                   typeof(string));
+    dt.Columns.Add("CiudadDestino",                typeof(string));
+    dt.Columns.Add("CPLOrigen",                    typeof(string));
+    dt.Columns.Add("CiudadOrigen",                 typeof(string));
+    dt.Columns.Add("Responsable",                  typeof(string));
+    dt.Columns.Add("RedOpeRespServientrega",        typeof(decimal));
+    dt.Columns.Add("RedOpeRespCliente",             typeof(decimal));
+    dt.Columns.Add("RedOpeGuiasCumpliendoDepurada", typeof(decimal));
+    dt.Columns.Add("RedOpeGuiasCumpliendoAcida",    typeof(decimal));
+    dt.Columns.Add("FechaCarga",                   typeof(DateTime));
 
-    while (reader.Read())
+    foreach (System.Data.DataRow row in source.Rows)
     {
-        var rawRespServ  = reader.GetValue(ordRespServientrega);
-        var rawRespCli   = reader.GetValue(ordRespCliente);
-        var rawGuiasDep  = reader.GetValue(ordGuiasCumpliendoDep);
-        var rawGuiasAcid = reader.GetValue(ordGuiasCumpliendoAcida);
-        var rawRespExt   = reader.GetValue(ordRespExterna);
-
         dt.Rows.Add(
             anio, mes, dia,
-            NullSafe(reader[4]),  // ModoPago
-            NullSafe(reader[5]),  // NombreConcepto
-            NullSafe(reader[6]),  // CiudadDestino
-            NullSafe(reader[7]),  // CiudadOrigen
-            NullSafe(reader[8]),  // Responsable
-            rawRespServ  is DBNull ? DBNull.Value : (object)Convert.ToDecimal(rawRespServ),
-            rawRespCli   is DBNull ? DBNull.Value : (object)Convert.ToDecimal(rawRespCli),
-            rawGuiasDep  is DBNull ? DBNull.Value : (object)Convert.ToDecimal(rawGuiasDep),
-            rawGuiasAcid is DBNull ? DBNull.Value : (object)Convert.ToDecimal(rawGuiasAcid),
-            rawRespExt   is DBNull ? DBNull.Value : (object)Convert.ToDecimal(rawRespExt),
+            Dim(row, ColModoPago),
+            Dim(row, ColNombreConcepto),
+            Dim(row, ColCPLDestino),
+            Dim(row, ColCiudadDestino),
+            Dim(row, ColCPLOrigen),
+            Dim(row, ColCiudadOrigen),
+            Dim(row, ColResponsable),
+            Med(row, ColRespServ),
+            Med(row, ColRespCli),
+            Med(row, ColGuiasDep),
+            Med(row, ColGuiasAcida),
             fechaCarga
         );
     }
 
-    if (dt.Rows.Count == 0) return 0;
-
-    // Enviar todas las filas de una sola vez con SqlBulkCopy
     using var bulk = new SqlBulkCopy(conn)
     {
         DestinationTableName = "TMP.FAC_CONSUMO_CUBO_GETPV2",
@@ -217,7 +211,6 @@ static int InsertRows(SqlConnection conn, AdomdDataReader reader, int anio, int 
         BulkCopyTimeout      = 300
     };
 
-    // Mapeo explícito columna DataTable → columna SQL Server
     foreach (System.Data.DataColumn col in dt.Columns)
         bulk.ColumnMappings.Add(col.ColumnName, col.ColumnName);
 
@@ -228,6 +221,20 @@ static int InsertRows(SqlConnection conn, AdomdDataReader reader, int anio, int 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 static object NullSafe(object value) =>
     value is null || value is DBNull ? DBNull.Value : value;
+
+// ADOMD devuelve medidas como double; NaN/Infinity se trata como NULL
+static object SafeDecimal(object value)
+{
+    if (value is null || value is DBNull) return DBNull.Value;
+    if (value is double d)
+    {
+        if (!double.IsFinite(d)) return DBNull.Value;
+        try   { return (decimal)d; }
+        catch { return DBNull.Value; }
+    }
+    try   { return Convert.ToDecimal(value); }
+    catch { return DBNull.Value; }
+}
 
 static void TruncateTargetTable(SqlConnection conn)
 {
@@ -256,14 +263,15 @@ static void EnsureTargetTable(SqlConnection conn)
                 Dia                             INT           NOT NULL,
                 ModoPago                        NVARCHAR(100) NULL,
                 NombreConcepto                  NVARCHAR(200) NULL,
+                CPLDestino                      NVARCHAR(200) NULL,
                 CiudadDestino                   NVARCHAR(200) NULL,
+                CPLOrigen                       NVARCHAR(200) NULL,
                 CiudadOrigen                    NVARCHAR(200) NULL,
                 Responsable                     NVARCHAR(200) NULL,
                 RedOpeRespServientrega          DECIMAL(18,2) NULL,
                 RedOpeRespCliente               DECIMAL(18,2) NULL,
                 RedOpeGuiasCumpliendoDepurada   DECIMAL(18,2) NULL,
                 RedOpeGuiasCumpliendoAcida      DECIMAL(18,2) NULL,
-                RedOpeRespExterna               DECIMAL(18,2) NULL,
                 FechaCarga                      DATETIME      NOT NULL DEFAULT GETDATE()
             );
         END
