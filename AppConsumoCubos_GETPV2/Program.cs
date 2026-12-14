@@ -4,37 +4,14 @@ using AppConsumoCubos_GETPV2.Services;
 
 class Program
 {
-    static async Task Main(string[] args)
+    static int Main(string[] args)
     {
-
         string logPath = Path.Combine(AppContext.BaseDirectory, "error.log");
 
         try
         {
-            const string ConfigPath = @"\\t_serv-dbi01\T\App_Consumir_cubos\GETPV2\config\appsettings.json";
-            var config = AppConfig.Load(ConfigPath);
-
-            var appArgs = AppArgs.Parse(args, config.Olap.DiasAtrasDefault);
-
-            Console.WriteLine($"Inicio: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            Console.WriteLine($"Rango:  {appArgs.FechaInicio:yyyyMMdd} → {appArgs.FechaFin:yyyyMMdd}  ({(appArgs.FechaFin - appArgs.FechaInicio).Days + 1} días)");
-
-            var mdxBuilder = new MdxBuilder(config.Olap.Cube);
-
-            using var olapRepo = new OlapRepository(config.BuildOlapConnectionString());
-            Console.WriteLine($"Conectado al cubo: {config.Olap.Cube} en {config.Olap.Server}");
-
-            using var sqlRepo = new SqlRepository(config.BuildSqlConnectionString());
-            Console.WriteLine("Conectado a SQL Server destino.");
-
-            sqlRepo.EnsureTargetTable();
-            sqlRepo.TruncateTargetTable();
-
-            var orchestrator = new EtlOrchestrator(olapRepo, sqlRepo, mdxBuilder);
-            int totalFilas = orchestrator.Run(appArgs.FechaInicio, appArgs.FechaFin);
-
-            Console.WriteLine($"Proceso completado. Total filas: {totalFilas}  |  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            Environment.Exit(0);
+            Run(args);
+            return 0;
         }
         catch (Exception ex)
         {
@@ -58,30 +35,53 @@ class Program
             try { File.AppendAllText(logPath, mensaje + Environment.NewLine); }
             catch { /* si tampoco puede escribir el log, al menos se mostró en consola */ }
 
-            Environment.Exit(1);
+            return 1;
         }
+    }
 
+    static void Run(string[] args)
+    {
+        const string ConfigPath = @"\\t_serv-dbi01\T\App_Consumir_cubos\GETPV2\config\appsettings.json";
+        var config = AppConfig.Load(ConfigPath);
 
-        Environment.Exit(0);
+        var appArgs = AppArgs.Parse(args, config.Olap.DiasAtrasDefault);
 
+        Console.WriteLine($"Inicio: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        Console.WriteLine($"Rango:  {appArgs.FechaInicio:yyyyMMdd} → {appArgs.FechaFin:yyyyMMdd}  ({(appArgs.FechaFin - appArgs.FechaInicio).Days + 1} días)");
 
-        /*
-        Formas de llamarlo
+        var mdxBuilder = new MdxBuilder(config.Olap.Cube);
 
-        # Rango explícito (desde ETL/SSIS)
-        AppConsumoCubos_GETPV2.exe f_ini 20260501 f_fin 20260508
+        using var olapRepo = new OlapRepository(config.BuildOlapConnectionString());
+        Console.WriteLine($"Conectado al cubo: {config.Olap.Cube} en {config.Olap.Server}");
 
-        # Solo fecha inicio → hasta hoy
-        AppConsumoCubos_GETPV2.exe f_ini 20260501
+        using var sqlRepo = new SqlRepository(config.BuildSqlConnectionString());
+        Console.WriteLine("Conectado a SQL Server destino.");
 
-        # Solo fecha fin → desde hoy-30días hasta esa fecha
-        AppConsumoCubos_GETPV2.exe f_fin 20260508
+        sqlRepo.EnsureTargetTable();
+        sqlRepo.TruncateTargetTable();
 
-        # Días hacia atrás desde hoy
-        AppConsumoCubos_GETPV2.exe dias 7
+        var orchestrator = new EtlOrchestrator(olapRepo, sqlRepo, mdxBuilder);
+        int totalFilas = orchestrator.Run(appArgs.FechaInicio, appArgs.FechaFin);
 
-        # Sin args → hoy - DiasAtrasDefault días hasta hoy
-        AppConsumoCubos_GETPV2.exe
-        */
+        Console.WriteLine($"Proceso completado. Total filas: {totalFilas}  |  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
     }
 }
+
+/*
+Formas de llamarlo
+
+# Rango explícito (desde ETL/SSIS)
+AppConsumoCubos_GETPV2.exe f_ini 20260501 f_fin 20260508
+
+# Solo fecha inicio → hasta hoy
+AppConsumoCubos_GETPV2.exe f_ini 20260501
+
+# Solo fecha fin → desde hoy-30días hasta esa fecha
+AppConsumoCubos_GETPV2.exe f_fin 20260508
+
+# Días hacia atrás desde hoy
+AppConsumoCubos_GETPV2.exe dias 7
+
+# Sin args → hoy - DiasAtrasDefault días hasta hoy
+AppConsumoCubos_GETPV2.exe
+*/
